@@ -23,6 +23,7 @@ local SPEED = {0.0, 10.0, 25.0, 50.0, 75.0, 100.0}
 -- Une voiture connue : {car, model, parts, full, undo = {{parts, full}...}, power, speed, tyres}
 -- parts/full : ses pièces la première fois qu'on l'a vue. power et speed : index dans POWER et SPEED.
 local known, cur = {}, nil
+local spawned   -- {car, build} : la voiture que "Faire apparaître" vient de créer
 local builds = vh.store.get("builds", {})     -- {name, model = "0x..", parts, full, power, speed, tyres, auto, plate}
 local library = vh.store.get("library", {})   -- {id, from, name}
 local inLibrary = {}
@@ -279,13 +280,9 @@ local function showBuild(b)
     local car = vh.spawn_vehicle(modelKey(b.model), at, heading)
     if not car then return vh.notify("Topec : le jeu refuse ce modèle") end
     if b.plate then vh.vehicle_plate_set(car, b.plate) end   -- possible seulement juste après la création
-    putParts(car, b.parts)
+    spawned = {car = car, build = b}   -- refresh() l'applique dès que le joueur est à bord
     native("PED::SET_PED_INTO_VEHICLE", p, car, -1)
     refresh()
-    if cur and cur.car == car then
-      setPerf(cur, b.power, b.speed, b.tyres)
-      buildPerf()
-    end
   end)
   buildPage:toggle("Appliquer en montant dans ce modèle", b.auto == true, function(on)
     if on then
@@ -405,12 +402,13 @@ function refresh()
       known[#known + 1] = cur
       if #known > MAX_KNOWN then table.remove(known, 1) end
       learn(cur)
+      local build = spawned and spawned.car == car and spawned.build
       for _, b in ipairs(builds) do
-        if b.auto and b.model == modelText(cur.model) then
-          applyBuild(cur, b)
-          vh.notify("Topec : " .. b.name .. " appliqué")
-          break
-        end
+        if not build and b.auto and b.model == modelText(cur.model) then build = b end
+      end
+      if build then
+        applyBuild(cur, build)
+        vh.notify("Topec : " .. build.name .. " appliqué")
       end
     end
   end
